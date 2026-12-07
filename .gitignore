@@ -1,0 +1,17 @@
+# Segredos e variáveis de ambiente (NUNCA subir chaves reais no GitHub!)
+.env
+.env.*
+!.env.example
+
+# Ambiente virtual Python
+.venv/
+venv/
+env/
+
+# Cache Python
+__pycache__/
+*.py[cod]
+
+# Banco de dados local SQLite
+*.db
+*.sqlite3
