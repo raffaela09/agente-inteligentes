@@ -81,8 +81,8 @@ def criar_llm():
     # leio a chave do .env
     api_key = os.getenv("GROQ_API_KEY")
 
-    # se nao tiver GROQ_MODEL no .env, uso esse modelo padrao
-    modelo = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    # se nao tiver GROQ_MODEL no .env, uso esse modelo padrao ativo na Groq
+    modelo = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
     # se a chave estiver vazia ou ainda for o texto do exemplo, paro com erro claro
     if not api_key or "coloque" in api_key:

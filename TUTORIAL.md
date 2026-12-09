@@ -1,40 +1,151 @@
-# 🏥 Agente Inteligente de Triagem e Agendamento Clínico
+# Tutorial de Desenvolvimento, Execução Local e Publicação — Clínica Vitalis
 
-# 👤 Pessoa 1 — Desenvolvedor(a) do Agente & Prompt (agent.py) - Iza
-    Foco na nota: Funcionamento do agente (3,5 pts) + Coerência da solução (1,5 pts)
-    * *Responsabilidade:* Criar o "cérebro" da aplicação usando *LangChain*.
-    * *Tarefas práticas:*
-    1. Configurar a conexão com o LLM escolhido (ex: ChatGoogleGenerativeAI ou ChatGroq) lendo a chave do arquivo .env.
-    2. Escrever o *System Prompt* (instruções claras do domínio: quem é o agente, o que ele pode fazer, tom de voz e como recusar pedidos fora do escopo).
-    3. Integrar a lista de ferramentas criadas pela Pessoa 2 ao agente (com create_tool_calling_agent + AgentExecutor ou create_react_agent do LangGraph).
-    4. Configurar o histórico de conversa e colocar tratamento de erros (try/except) caso a API do LLM oscile ou o usuário envie algo inválido.
-# 👤 Pessoa 2 — Desenvolvedor(a) das Ferramentas / Tools & Dados (tools.py) - Julia
-    Foco na nota: Implementação das ferramentas relevantes e distintas (3,5 pts)
-    * *Responsabilidade:* Criar as ações reais que o agente executa (o PDF pede ferramentas com *funcionalidades relevantes e distintas*).
-    * *Tarefas práticas:*
-    1. Criar de *3 a 4 funções decoradas com @tool* do LangChain. Exemplo de combinação ideal:
-        * *Tool 1 (Consulta/Busca):* Buscar informações em um banco local (SQLite ou JSON).
-        * *Tool 2 (Ação/Registro):* Cadastrar, agendar ou atualizar um item no banco local.
-        * *Tool 3 (Cálculo ou API Externa):* Fazer um cálculo específico do domínio *ou* consultar uma API pública gratuita (ex: ViaCEP, cotação AwesomeAPI, clima Open-Meteo).
-    2. Escrever *docstrings muito claras* em cada função (é lendo a docstring que o LLM decide qual ferramenta chamar e quais parâmetros passar).
-    3. Tratar erros dentro de cada tool (ex: se não achar o registro ou a API falhar, retornar uma mensagem amigável pro agente explicar ao usuário, sem travar o código).
-    # 👤 Pessoa 3 — Desenvolvedor(a) de Interface / Frontend (app.py) - Rafa
-    Foco na nota: Interface gráfica e integração com o agente (1,5 pts)
-    * *Responsabilidade:* Criar uma interface web limpa, fácil de usar e ótima de demonstrar ao vivo usando *Streamlit* (ou Gradio).
-    * *Tarefas práticas:*
-    1. Montar a tela de chat com st.chat_message e st.chat_input, salvando as mensagens no st.session_state.
-    2. Criar uma *barra lateral (st.sidebar)* explicando rapidamente o objetivo do agente, listando quais ferramentas ele possui e colocando um botão de "Limpar conversa" + *exemplos de perguntas* (facilita muito para o professor testar!).
-    3. Mostrar um feedback visual (st.spinner("Consultando ferramentas...") ou um st.expander mostrando qual tool foi acionada) — isso valoriza demais na apresentação!
-    4. Conectar a interface com a função da Pessoa 1 e testar casos de erro na tela.
-# 👤 Pessoa 4 — DevOps (GitHub + Deploy Render) & Documentação (TUTORIAL.md) - Fer
-    #   Foco na nota: Publicação (1,0 pt) + Tutorial (1,0 pt) + Organização da entrega
-    * *Responsabilidade:* Garantir que o projeto rode local, esteja publicado na web sem vazar senhas e tenha o tutorial exigido.
-    * *Tarefas práticas:*
-    1. *GitHub seguro:* Criar o repositório, configurar o .gitignore (bloqueando .env, .venv, banco de testes) e criar o .env.example (o PDF exige explicitamente não divulgar credenciais).
-    2. *Deploy no Render:* Conectar o repositório ao *Render* (como Web Service), configurar o comando de start (streamlit run app.py --server.port $PORT --server.address 0.0.0.0) e cadastrar a chave da API nas Environment Variables do painel do Render.
-    3. *Tutorial (TUTORIAL.md ou PDF):* Escrever o passo a passo objetivo contendo exatamente o que o item 4 do PDF pede:
-        * Principais etapas de como o agente e as tools foram desenvolvidos;
-        * Como configurar o ambiente (venv, pip install -r requirements.txt, .env);
-        * Como executar localmente (streamlit run app.py);
-        * Passo a passo de como foi feito o deploy no Render;
-        * Testar o tutorial do zero numa pasta limpa para garantir que qualquer pessoa consegue reproduzir.
+Este tutorial apresenta, passo a passo, como reproduzir, configurar, executar localmente e publicar na Web (Render) a aplicação **Clínica Vitalis — Agente Inteligente de Triagem e Agendamento**, desenvolvida para o Projeto Final da disciplina de **Agentes Inteligentes** (ADS — IFMS Campus Três Lagoas).
+
+- **Repositório GitHub:** `https://github.com/raffaela09/agente-inteligentes`
+- **Aplicação Publicada (Render):** `https://agente-inteligentes.onrender.com/`
+
+---
+
+## 1. Visão Geral e Estrutura do Projeto
+
+A aplicação integra **Python**, **LangChain**, **Groq (`ChatGroq`)**, **SQLite**, a API pública **ViaCEP** e **Streamlit** em uma arquitetura modular dividida em três camadas principais:
+
+```text
+agente-inteligentes/
+├── tools.py            # 5 ferramentas (@tool) + persistência SQLite + integração ViaCEP
+├── agent.py            # Agente LangChain (create_agent) + ChatGroq + System Prompt + histórico
+├── app.py              # Interface gráfica Web em Streamlit integrada ao agent.py
+├── requirements.txt    # Dependências Python do projeto
+├── .env.example        # Modelo de variáveis de ambiente (sem expor credenciais)
+├── .gitignore          # Bloqueia envio de .env, .venv, __pycache__ e arquivos .db
+└── TUTORIAL.md         # Este guia passo a passo
+```
+
+---
+
+## 2. Principais Etapas de Desenvolvimento
+
+### Etapa 2.1 — Ferramentas e Persistência de Dados (`tools.py`)
+Foram implementadas **5 ferramentas distintas** decoradas com `@tool` do pacote `langchain_core.tools`, com *docstrings* detalhadas (utilizadas pelo LLM para decidir qual ferramenta chamar e quais argumentos enviar) e tratamento interno de erros (`try/except`):
+
+1. **`triagem_prioridade`**: classifica sintomas relatados pelo paciente, indicando nível de prioridade e a especialidade mais adequada entre `clinico_geral`, `pediatria`, `dermatologia` e `ortopedia`, além de alertar para pronto-socorro em sinais de urgência.
+2. **`consultar_horarios_disponiveis`**: cria automaticamente o banco SQLite local (`clinica_vida_plus.db`) e consulta os horários livres por especialidade e data (validando fins de semana e datas passadas).
+3. **`agendar_consulta`**: verifica disponibilidade, grava o agendamento na tabela `consultas` do SQLite e retorna o código de confirmação.
+4. **`estimar_orcamento`**: calcula o valor estimado para uma ou mais consultas, aplicando regra de desconto de 30% quando o paciente possui convênio parceiro.
+5. **`buscar_endereco_por_cep`**: consome a API pública **ViaCEP** (`https://viacep.com.br/ws/{cep}/json/`) com *timeout* e tratamento de CEP inválido ou indisponibilidade de rede.
+
+Todas as ferramentas são exportadas na lista `TOOLS`, consumida diretamente pelo módulo do agente.
+
+### Etapa 2.2 — Agente Inteligente com LangChain e Groq (`agent.py`)
+1. Carrega as variáveis de ambiente via `python-dotenv` (`GROQ_API_KEY` e `GROQ_MODEL`).
+2. Instancia o modelo de linguagem com `ChatGroq` (`temperature=0.2` para respostas objetivas e alta precisão no *tool calling*).
+3. Define o `SYSTEM_PROMPT` com as regras do domínio clínico (proibição de inventar horários, preços ou endereços sem acionar ferramentas, aviso de que a triagem não substitui avaliação médica e recusa educada de assuntos fora do domínio).
+4. Monta o agente com `create_agent(model=llm, tools=TOOLS, system_prompt=SYSTEM_PROMPT)`.
+5. Expõe a função `responder_usuario(mensagem, historico)`, responsável por converter o histórico do chat para `HumanMessage`/`AIMessage`, extrair a resposta final e listar quais ferramentas foram acionadas (`ferramentas_usadas`), tratando exceções de configuração ou API de forma amigável.
+
+### Etapa 2.3 — Interface Gráfica com o Usuário (`app.py`)
+Desenvolvida em **Streamlit**, a interface conecta-se à função `responder_usuario` do `agent.py` e oferece:
+- Tela de conversação com `st.chat_message` e `st.chat_input`;
+- Aviso ético clínico permanente (orientando ligar para o 192 / SAMU em emergências);
+- Barra lateral (`st.sidebar`) com navegação (Atendimento, Especialidades e Sobre o Agente), atalhos de teste rápido, resumo em tempo real da sessão e **histórico de múltiplas conversas isolado por sessão** no `st.session_state` (garantindo privacidade entre usuários);
+- Feedback visual durante a execução (`st.spinner`) e exibição transparente das ferramentas chamadas (tags visuais + `st.expander`), além de tratamento de erros com `st.error`.
+
+---
+
+## 3. Configuração do Ambiente Local
+
+### Pré-requisitos
+- **Python 3.11 ou superior** instalado ([python.org](https://www.python.org/downloads/));
+- **Git** instalado;
+- Uma chave de API gratuita da **Groq**, gerada em [https://console.groq.com/keys](https://console.groq.com/keys).
+
+### Passo a passo
+
+1. **Clone o repositório e acesse a pasta do projeto:**
+   ```bash
+   git clone https://github.com/raffaela09/agente-inteligentes.git
+   cd agente-inteligentes
+   ```
+
+2. **Crie e ative um ambiente virtual Python (`.venv`):**
+   - **Windows (PowerShell):**
+     ```powershell
+     python -m venv .venv
+     .\.venv\Scripts\activate
+     ```
+   - **Linux / macOS:**
+     ```bash
+     python3 -m venv .venv
+     source .venv/bin/activate
+     ```
+
+3. **Instale as dependências:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+4. **Configure as variáveis de ambiente (`.env`):**
+   Crie o arquivo `.env` a partir do modelo `.env.example`:
+   - Windows:
+     ```powershell
+     copy .env.example .env
+     ```
+   - Linux / macOS:
+     ```bash
+     cp .env.example .env
+     ```
+   Edite o arquivo `.env` e preencha com sua chave da Groq e um modelo ativo com suporte a *tool calling* (consulte a lista ativa em [https://console.groq.com/docs/models](https://console.groq.com/docs/models)):
+   ```env
+   GROQ_API_KEY=gsk_sua_chave_real_da_groq_aqui
+   GROQ_MODEL=openai/gpt-oss-120b
+   ```
+   > **Segurança:** O arquivo `.env` está listado no `.gitignore` e nunca deve ser enviado ao GitHub.
+
+---
+
+## 4. Execução Local
+
+Com o ambiente virtual ativado e o `.env` configurado, execute:
+
+```bash
+streamlit run app.py
+```
+
+O Streamlit abrirá a aplicação automaticamente no navegador (ou acesse manualmente `http://localhost:8501`).
+
+Na barra lateral, verifique se o selo de status exibe **`Agente Conectado • Groq`** (verde) e utilize os cards iniciais ou o menu **`Testes Rápidos`** para validar:
+- Triagem de sintomas e consulta de horários;
+- Agendamento de consulta no SQLite;
+- Cálculo de orçamento (particular e convênio);
+- Consulta de endereço real via CEP (ViaCEP);
+- Recusa educada para pedidos fora do escopo da clínica.
+
+---
+
+## 5. Processo de Publicação (Deploy) no Render
+
+A aplicação foi publicada gratuitamente na Web utilizando o **Render**:
+
+1. Acesse [https://dashboard.render.com](https://dashboard.render.com) e faça login com sua conta GitHub.
+2. Clique em **"New +"** → **"Web Service"** e selecione o repositório `agente-inteligentes`.
+3. Preencha as configurações do serviço:
+   - **Runtime / Language:** `Python 3`
+   - **Branch:** `main`
+   - **Build Command:**
+     ```bash
+     pip install -r requirements.txt
+     ```
+   - **Start Command:**
+     ```bash
+     streamlit run app.py --server.port $PORT --server.address 0.0.0.0
+     ```
+   - **Instance Type:** `Free`
+4. Na seção **Environment** (Environment Variables), adicione as credenciais de forma segura (sem expô-las no código):
+   - `GROQ_API_KEY` = `gsk_sua_chave_real_da_groq`
+   - `GROQ_MODEL` = `openai/gpt-oss-120b`
+5. Clique em **"Create Web Service"** (ou **"Save, rebuild, and deploy"** ao atualizar variáveis).
+6. Aguarde o status mudar para **`Live`** e acesse a URL pública gerada:
+   - `https://agente-inteligentes.onrender.com/`
+
+> **Nota sobre o plano gratuito do Render:** Após 15 minutos sem acessos, o serviço entra em modo de espera (*sleep*) e pode levar de 30 a 50 segundos para responder na primeira requisição; as interações seguintes ocorrem normalmente.
